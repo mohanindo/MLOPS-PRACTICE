@@ -9,22 +9,7 @@ from urllib.parse import urlparse
 import boto3
 import pandas as pd
 
-TARGET_COLUMN = "Churn"
-EXPECTED_COLUMNS = [
-    "SeniorCitizen", "tenure", "MonthlyCharges", "TotalCharges", "Churn",
-    "gender_male", "Partner_yes", "Dependents_yes", "PhoneService_yes",
-    "MultipleLines_no phone service", "MultipleLines_yes",
-    "InternetService_fiber optic", "InternetService_no",
-    "OnlineSecurity_no internet service", "OnlineSecurity_yes",
-    "OnlineBackup_no internet service", "OnlineBackup_yes",
-    "DeviceProtection_no internet service", "DeviceProtection_yes",
-    "TechSupport_no internet service", "TechSupport_yes",
-    "StreamingTV_no internet service", "StreamingTV_yes",
-    "StreamingMovies_no internet service", "StreamingMovies_yes",
-    "Contract_one year", "Contract_two year", "PaperlessBilling_yes",
-    "PaymentMethod_credit card (automatic)",
-    "PaymentMethod_electronic check", "PaymentMethod_mailed check",
-]
+from src.config import project_path
 
 
 @dataclass
@@ -35,9 +20,11 @@ class ValidationResult:
 
 
 class DataValidation:
-    def __init__(self, data_uri):
+    def __init__(self, data_uri, config):
         self.data_uri = data_uri
-        self.report_path = Path(__file__).resolve().parent / "data_validation_report.json"
+        self.target_column = config["data"]["target_column"]
+        self.validation_config = config["validation"]
+        self.report_path = project_path(self.validation_config["report_path"])
 
     @staticmethod
     def read_s3_csv(uri):
@@ -54,8 +41,9 @@ class DataValidation:
         errors = []
         warnings = []
 
-        missing_columns = sorted(set(EXPECTED_COLUMNS) - set(dataframe.columns))
-        unexpected_columns = sorted(set(dataframe.columns) - set(EXPECTED_COLUMNS))
+        expected_columns = self.validation_config["expected_columns"]
+        missing_columns = sorted(set(expected_columns) - set(dataframe.columns))
+        unexpected_columns = sorted(set(dataframe.columns) - set(expected_columns))
         if missing_columns:
             errors.append(f"Missing columns: {missing_columns}")
         if unexpected_columns:
@@ -68,17 +56,22 @@ class DataValidation:
         text_columns = dataframe.select_dtypes(include=["object", "string", "category"]).columns.tolist()
         if text_columns:
             errors.append(f"Non-numeric columns found: {text_columns}")
-        if TARGET_COLUMN in dataframe and not dataframe[TARGET_COLUMN].isin([0, 1]).all():
-            errors.append("Churn must contain only 0 and 1")
+        allowed_targets = self.validation_config["allowed_target_values"]
+        if self.target_column in dataframe and not dataframe[self.target_column].isin(allowed_targets).all():
+            errors.append(
+                f"{self.target_column} must contain only {allowed_targets}"
+            )
 
         duplicate_count = int(dataframe.duplicated().sum())
         if duplicate_count:
             warnings.append(
                 f"Found {duplicate_count} identical encoded rows; they may represent different customers"
             )
-        if TARGET_COLUMN in dataframe and not dataframe.empty:
-            minority_ratio = float(dataframe[TARGET_COLUMN].value_counts(normalize=True).min())
-            if minority_ratio < 0.30:
+        if self.target_column in dataframe and not dataframe.empty:
+            minority_ratio = float(
+                dataframe[self.target_column].value_counts(normalize=True).min()
+            )
+            if minority_ratio < self.validation_config["imbalance_warning_threshold"]:
                 warnings.append(
                     f"Target is imbalanced; minority-class ratio is {minority_ratio:.2%}"
                 )
@@ -98,4 +91,3 @@ class DataValidation:
             raise ValueError(f"Data validation failed: {errors}")
         print(report)
         return ValidationResult(True, self.data_uri, str(self.report_path))
-

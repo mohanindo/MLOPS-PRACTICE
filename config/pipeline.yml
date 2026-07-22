@@ -1,0 +1,121 @@
+project:
+  name: telco-churn
+
+data:
+  id_column: customerID
+  target_column: Churn
+  numeric_columns:
+    - SeniorCitizen
+    - tenure
+    - MonthlyCharges
+    - TotalCharges
+  categorical_columns:
+    - gender
+    - Partner
+    - Dependents
+    - PhoneService
+    - MultipleLines
+    - InternetService
+    - OnlineSecurity
+    - OnlineBackup
+    - DeviceProtection
+    - TechSupport
+    - StreamingTV
+    - StreamingMovies
+    - Contract
+    - PaperlessBilling
+    - PaymentMethod
+  missing_tokens: ["", "NA", "N/A", "na", "null", "None"]
+  required_non_null_columns: [customerID, TotalCharges, Churn]
+  target_mapping:
+    "no": 0
+    "yes": 1
+  binary_columns:
+    SeniorCitizen: [0, 1]
+
+s3:
+  curated_prefix: transformed
+  curated_filename: telco_customer_churn_encoded.csv
+
+validation:
+  expected_columns:
+    - SeniorCitizen
+    - tenure
+    - MonthlyCharges
+    - TotalCharges
+    - Churn
+    - gender_male
+    - Partner_yes
+    - Dependents_yes
+    - PhoneService_yes
+    - MultipleLines_no phone service
+    - MultipleLines_yes
+    - InternetService_fiber optic
+    - InternetService_no
+    - OnlineSecurity_no internet service
+    - OnlineSecurity_yes
+    - OnlineBackup_no internet service
+    - OnlineBackup_yes
+    - DeviceProtection_no internet service
+    - DeviceProtection_yes
+    - TechSupport_no internet service
+    - TechSupport_yes
+    - StreamingTV_no internet service
+    - StreamingTV_yes
+    - StreamingMovies_no internet service
+    - StreamingMovies_yes
+    - Contract_one year
+    - Contract_two year
+    - PaperlessBilling_yes
+    - PaymentMethod_credit card (automatic)
+    - PaymentMethod_electronic check
+    - PaymentMethod_mailed check
+  allowed_target_values: [0, 1]
+  imbalance_warning_threshold: 0.30
+  report_path: src/data_validation/data_validation_report.json
+
+transformation:
+  train_size: 0.70
+  validation_size: 0.15
+  test_size: 0.15
+  random_state: 42
+  scale_columns: [tenure, MonthlyCharges, TotalCharges]
+  output_folder: src/data_transform
+  train_filename: train.csv
+  validation_filename: validation.csv
+  test_filename: test.csv
+  preprocessor_path: models/preprocessor.pkl
+
+training:
+  random_forest:
+    n_estimators: 200
+    random_state: 42
+    class_weight: balanced
+    n_jobs: -1
+  gradient_boosting:
+    random_state: 42
+  xgboost:
+    n_estimators: 200
+    max_depth: 4
+    learning_rate: 0.05
+    subsample: 0.90
+    colsample_bytree: 0.90
+    eval_metric: logloss
+    random_state: 42
+
+evaluation:
+  selection_metric: f1_score
+  tie_breaker_metric: roc_auc
+  best_model_path: models/best_model.pkl
+  report_path: src/evaluate/evaluation_report.json
+
+mlflow:
+  experiment_name: telco-churn
+  registered_model_name: TelcoChurnModel
+  champion_alias: champion
+  minimum_test_f1: 0.50
+  minimum_test_roc_auc: 0.80
+  comparison_metric: f1_score
+  minimum_improvement: 0.0
+  non_degradation_metrics: [roc_auc]
+  artifact_folder: artifacts

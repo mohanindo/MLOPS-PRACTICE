@@ -4,34 +4,27 @@ import pandas as pd
 from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
 from xgboost import XGBClassifier
 
-TARGET_COLUMN = "Churn"
-
-
 class TrainModel:
-    def __init__(self, transformation_output):
+    def __init__(self, transformation_output, config):
         if not isinstance(transformation_output, dict):
             raise TypeError("transformation_output must be a dictionary")
         self.output = transformation_output
+        self.target_column = config["data"]["target_column"]
+        self.training_config = config["training"]
 
     def run(self):
         train_data = pd.read_csv(self.output["train_path"])
-        x_train = train_data.drop(columns=[TARGET_COLUMN])
-        y_train = train_data[TARGET_COLUMN]
+        x_train = train_data.drop(columns=[self.target_column])
+        y_train = train_data[self.target_column]
 
         models = {
             "random_forest": RandomForestClassifier(
-                n_estimators=200, random_state=42, class_weight="balanced", n_jobs=-1
+                **self.training_config["random_forest"]
             ),
-            "gradient_boosting": GradientBoostingClassifier(random_state=42),
-            "xgboost": XGBClassifier(
-                n_estimators=200,
-                max_depth=4,
-                learning_rate=0.05,
-                subsample=0.9,
-                colsample_bytree=0.9,
-                eval_metric="logloss",
-                random_state=42,
+            "gradient_boosting": GradientBoostingClassifier(
+                **self.training_config["gradient_boosting"]
             ),
+            "xgboost": XGBClassifier(**self.training_config["xgboost"]),
         }
         for model in models.values():
             model.fit(x_train, y_train)
@@ -42,4 +35,3 @@ class TrainModel:
             "test_path": self.output["test_path"],
             "preprocessor_path": self.output["preprocessor_path"],
         }
-

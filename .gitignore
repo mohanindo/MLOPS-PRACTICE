@@ -1,0 +1,13 @@
+venv/
+.venv/
+venv_broken_backup*/
+.vscode/
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+mlruns/
+models/
+src/data_transform/*.csv
+src/data_validation/*.json
+src/evaluate/*.json
